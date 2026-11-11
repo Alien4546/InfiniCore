@@ -1,6 +1,32 @@
 add_rules("mode.debug", "mode.release")
-add_requires("boost", {configs = {stacktrace = true}})
-add_requires("pybind11")
+
+option("songshan-offline")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Use the preinstalled Python and pybind11 headers for the Songshan H3 build")
+option_end()
+
+option("songshan-nt-cast-dir")
+    set_default(nil)
+    set_showmenu(true)
+    set_description("Directory containing the NineToothed CAST AOT header")
+option_end()
+
+if has_config("songshan-offline") then
+    local pybind11_include = os.getenv("SONGSHAN_PYBIND11_INCLUDE")
+    local python_include = os.getenv("SONGSHAN_PYTHON_INCLUDE")
+    if not pybind11_include or not os.isfile(path.join(pybind11_include, "pybind11", "pybind11.h")) then
+        raise("Set SONGSHAN_PYBIND11_INCLUDE to the installed pybind11 include directory")
+    end
+    if not python_include or not os.isfile(path.join(python_include, "Python.h")) then
+        raise("Set SONGSHAN_PYTHON_INCLUDE to the Python include directory")
+    end
+    add_includedirs(pybind11_include, python_include)
+    add_defines("_GLIBCXX_USE_CXX11_ABI=1")
+else
+    add_requires("boost", {configs = {stacktrace = true}})
+    add_requires("pybind11")
+end
 
 -- Define color codes
 local GREEN = '\27[0;32m'
@@ -65,6 +91,10 @@ end
 
 if has_config("omp") then
     add_defines("ENABLE_OMP")
+    if is_plat("linux") and has_config("songshan-offline") then
+        -- The offline Linux build uses GCC's installed OpenMP runtime.
+        add_syslinks("gomp")
+    end
 end
 
 -- 英伟达
@@ -726,6 +756,19 @@ target("infinicore_cpp_api")
     set_languages("cxx17")
     set_symbols("visibility")
 
+    local nt_cast_dir = get_config("songshan-nt-cast-dir")
+    if nt_cast_dir and nt_cast_dir ~= "" then
+        if not is_plat("linux") or not has_config("hygon-dcu") then
+            raise("Songshan NineToothed CAST requires a Linux Hygon DCU build")
+        end
+        if not os.isfile(path.join(nt_cast_dir, "ninetoothed.h")) then
+            raise("Missing ninetoothed.h in the Songshan CAST AOT directory")
+        end
+        add_includedirs(nt_cast_dir)
+        add_defines("ENABLE_SONGSHAN_NT_CAST")
+        add_syslinks("dl")
+    end
+
     local INFINI_ROOT = os.getenv("INFINI_ROOT") or (os.getenv(is_host("windows") and "HOMEPATH" or "HOME") .. "/.infini")
 
     add_includedirs("include")
@@ -855,7 +898,9 @@ target("infinicore_cpp_api")
     -- pybind11/embed.h for mha_kvcache branch
     if has_config("moore-gpu") and has_config("aten") and has_config("flash-attn") then
         add_defines("ENABLE_MOORE_MATE_FLASH_ATTN")
-        add_packages("pybind11")
+        if not has_config("songshan-offline") then
+            add_packages("pybind11")
+        end
     end
 
     before_build(function (target)
@@ -1086,7 +1131,11 @@ target("_infinicore")
 
     set_default(false)
     add_rules("python.library", {soabi = true})
-    add_packages("pybind11")
+    if has_config("songshan-offline") then
+        add_defines("ENABLE_SONGSHAN_OFFLINE")
+    else
+        add_packages("pybind11")
+    end
     set_languages("cxx17")
 
     add_deps("infinicore_cpp_api")

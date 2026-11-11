@@ -40,7 +40,7 @@ target("infinirt-cpu")
     add_files("../src/infinirt/cpu/*.cc")
 target_end()
 
-if has_config("omp") then
+if has_config("omp") and not (is_plat("linux") and has_config("songshan-offline")) then
     add_requires("openmp")
     add_packages("openmp")
 end

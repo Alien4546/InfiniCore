@@ -289,7 +289,9 @@ target("infinicore_cpp_api")
         add_defines("ENABLE_ATEN")
         if FLASH_ATTN_ROOT and FLASH_ATTN_ROOT ~= "" then
             add_defines("ENABLE_FLASH_ATTN")
-            add_packages("pybind11")
+            if not has_config("songshan-offline") then
+                add_packages("pybind11")
+            end
         end
     end
 
